@@ -1,0 +1,153 @@
+#!/usr/bin/env fish 
+
+set WASP_DIR (status -f | path dirname )
+set wasp_logo ( cat $WASP_DIR/logo.txt | string collect) set wasp_miniature '
+
+   | )/ )
+\\\\ |//\,\'
+(")(_)-"()))=-
+   (\\\\
+
+'
+
+set desc "
+  
+    Author:       Gustavo Tramontin Pedro
+    Description:  A tool to accelerate competitive programing problems 
+                  solving on <beecrowd.com>
+    Created Date: 2026-3-26
+"
+
+function wasp_help
+  set_color yellow --dim
+  echo "$wasp_logo"
+  set_color normal
+
+  echo "
+Usage: wasp COMMAND [options]
+
+COMMANDS:
+  help                   $(set_color white --i --dim ) (  show this message$(set_color normal)
+  c[reate] <problem-id>  $(set_color white --i --dim ) |  creates a folder with basic boilerplate for [c, c++, py, hs, js, jl]$(set_color normal)
+  r[un] <code>           $(set_color white --i --dim ) |  compiles and runs <code>$(set_color normal)
+  d[iff]                 $(set_color white --i --dim ) &  compares produced output with the expected output$(set_color normal)
+  t[est] [<code>]        $(set_color white --i --dim ) |  run and diff <code>, or recently modified sol.* if not provided$(set_color normal)
+  fetch-tests | @t       $(set_color white --i --dim ) |  downloads tests cases using the Competitive Companion browser extention$(set_color normal)
+  debug <code>           $(set_color white --i --dim ) )  compiles and run <code> with debugger$(set_color normal)
+"
+end
+
+function wasp_create
+
+  set problem_id $argv
+
+  mkdir $problem_id
+
+  for template in $WASP_DIR/template.*
+    cp $template {$problem_id}/sol(path extension $template)
+  end
+
+end
+
+function wasp_run
+  set code $argv[1]
+  set extension (path extension $code)
+
+  switch $extension
+    case .py
+      python3 $code
+    case .c
+      gcc $code -lm -std=c99 -O2 && ./a.out
+    case .cpp
+      g++ $code -std=c++20 -O2 -lm && ./a.out
+    case .hs
+      ghc $code -o a.out > /dev/null && ./a.out
+    case .js
+      node $code
+    case .jl
+      julia $code
+  end
+end
+function wasp_debug
+  set code $argv[1]
+  set extension (path extension $code)
+
+  switch $extension
+
+    case .c
+      gcc $code -lm -std=c99 -O2 -g && gdb ./a.out
+  end
+end
+
+function wasp_diff
+  set testn $argv
+  diff tests/."$testn".tmpout tests/"$testn".out --color -u
+end
+
+function wasp_tests -a code
+
+  for input in tests/*.in
+    wasp_test $code $input
+  end
+end
+
+function wasp_test -a code input 
+
+    set test_number (path change-extension "" (path basename $input))
+
+    wasp_run $code < $input > tests/.{$test_number}.tmpout
+
+    wasp_diff $test_number > /dev/null
+
+    if wasp_diff $test_number > /dev/null
+      set_color green
+      echo "✓" TEST $test_number "✓"
+    else
+      set_color red
+      echo "✕" TEST $test_number "✕"
+    end
+
+
+    set_color normal
+end
+
+function wasp_capture_tests
+  python3 {$WASP_DIR}/wasp-competitive-companion.py
+end
+
+function wasp_parse_input
+  set routine (string split " " $argv[1])
+  set option (string split " " $argv[2])
+
+  switch $routine
+    case help -h --help ""
+      wasp_help 
+    case create c
+      wasp_create $option
+
+    case run r
+      wasp_run $option
+
+    case diff d
+      echo $wasp_miniature
+      echo ""
+      wasp_diff $option
+
+    case test t
+      echo $wasp_miniature
+
+      if test -z $option
+        set option (ls -t sol.* | head -n1) # get last modified solution file
+      end
+
+      echo -e "TESTING $option"
+
+      wasp_tests $option
+    case debug
+      wasp_debug $option 
+
+    case fetch-tests @t
+      wasp_capture_tests
+  end
+end
+wasp_parse_input $argv
